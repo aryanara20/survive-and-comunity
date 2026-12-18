@@ -1,0 +1,77 @@
+{
+  "image": "mercenary_sheet.png",
+  "frame_width": 32,
+  "frame_height": 32,
+  "columns": 6,
+  "rows": 10,
+  "pivot": {
+    "x": 13,
+    "y": 29
+  },
+  "actions": {
+    "idle": {
+      "row": 0,
+      "frames": 4,
+      "fps": 6,
+      "loop": true
+    },
+    "walk": {
+      "row": 1,
+      "frames": 6,
+      "fps": 10,
+      "loop": true
+    },
+    "run": {
+      "row": 2,
+      "frames": 6,
+      "fps": 14,
+      "loop": true
+    },
+    "backward": {
+      "row": 3,
+      "frames": 6,
+      "fps": 10,
+      "loop": true
+    },
+    "swing": {
+      "row": 4,
+      "frames": 5,
+      "fps": 12,
+      "loop": false
+    },
+    "thrust": {
+      "row": 5,
+      "frames": 4,
+      "fps": 12,
+      "loop": false
+    },
+    "parry": {
+      "row": 6,
+      "frames": 4,
+      "fps": 8,
+      "loop": false
+    },
+    "jump": {
+      "row": 7,
+      "frames": 4,
+      "fps": 8,
+      "loop": false
+    },
+    "hurt": {
+      "row": 8,
+      "frames": 3,
+      "fps": 8,
+      "loop": false
+    },
+    "death": {
+      "row": 9,
+      "frames": 6,
+      "fps": 8,
+      "loop": false
+    }
+  },
+  "variants": [
+    "mercenary_sheet_crimson.png",
+    "mercenary_sheet_olive.png"
+  ]
+}
