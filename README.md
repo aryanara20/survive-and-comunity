@@ -20,10 +20,11 @@ Kontrol: **A/D** gerak · **S** langkah mundur · **SPASI** lompat · **SHIFT** 
 | Path | Isi |
 |---|---|
 | `index.html` + `game/` | Game Bab 1 — desa Steinbach, quest fame, tavern rekrut, switch char |
+| `iso.html` + `game/iso.js` | **Demo tampilan isometrik 2.5D** dari desa yang sama (proyeksi 2:1, atap piramida, NPC wander) — eksperimen view, terpisah dari peta samping utama |
 | `docs/GAME_DESIGN.md` | Desain lengkap: konsep, sistem (fame/recruit/build/switch), peta dunia desa, outline Bab 1–5 |
 | `docs/CLANS.md` | **Breakdown clan & NPC knight** — 10 faksi, spesialisasi, roster per tier, jalur rekrut |
 | `assets/sprites/` | Sprite sheet pixel-art 32×32 (10 aksi + 6 varian warna) + metadata JSON |
-| `tools/` | Generator sprite sheet + test render headless desa (`node tools/test_world.js`) |
+| `tools/` | Generator sprite sheet + test render headless: samping (`test_world.js`), iso (`test_iso.js`), integrasi DOM (`test_dom.js`, `test_iso_dom.js`) |
 
 ## Sistem utama (Bab 1 sudah bisa dimainkan)
 
