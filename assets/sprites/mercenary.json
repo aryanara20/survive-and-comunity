@@ -72,6 +72,10 @@
   },
   "variants": [
     "mercenary_sheet_crimson.png",
-    "mercenary_sheet_olive.png"
+    "mercenary_sheet_olive.png",
+    "mercenary_sheet_royal.png",
+    "mercenary_sheet_night.png",
+    "mercenary_sheet_straw.png",
+    "mercenary_sheet_plum.png"
   ]
 }

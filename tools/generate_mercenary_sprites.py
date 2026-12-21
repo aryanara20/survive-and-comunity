@@ -482,6 +482,21 @@ VARIANTS = {
     "olive": {TUNIC: (74, 84, 54, 255), TUNIC_D: (54, 62, 40, 255),
               PANTS: (52, 56, 44, 255), PANTS_D: (40, 44, 34, 255),
               RED: (210, 190, 90, 255)},
+    # the royal heir: ivory-blue tunic, gold plume
+    "royal": {TUNIC: (86, 110, 176, 255), TUNIC_D: (62, 82, 140, 255),
+              PANTS: (52, 56, 80, 255), PANTS_D: (40, 42, 62, 255),
+              RED: (224, 178, 74, 255)},
+    # night / outcast: charcoal + silver plume
+    "night": {TUNIC: (46, 48, 56, 255), TUNIC_D: (33, 34, 40, 255),
+              PANTS: (38, 39, 46, 255), PANTS_D: (29, 30, 35, 255),
+              RED: (186, 190, 202, 255)},
+    # villagers
+    "straw": {TUNIC: (128, 100, 62, 255), TUNIC_D: (98, 76, 48, 255),
+              PANTS: (70, 62, 50, 255), PANTS_D: (54, 48, 38, 255),
+              RED: (170, 150, 96, 255)},
+    "plum": {TUNIC: (96, 66, 96, 255), TUNIC_D: (72, 50, 74, 255),
+             PANTS: (56, 50, 64, 255), PANTS_D: (43, 39, 50, 255),
+             RED: (190, 130, 160, 255)},
 }
 
 

@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>STEINBACH — Bab 1: Bangun Nama</title>
+<link rel="stylesheet" href="game/style.css">
+</head>
+<body>
+<div id="stage">
+  <canvas id="game" width="512" height="288"></canvas>
+
+  <!-- ═══════════ HUD ═══════════ -->
+  <div id="hud">
+    <div id="chapterCard" class="panel">
+      <div class="chapter-tag">BAB 1</div>
+      <div class="chapter-name">Bangun Nama</div>
+      <div class="quest-sep"></div>
+      <div id="questTitle" class="quest-title">—</div>
+      <div id="questProg" class="quest-prog">—</div>
+    </div>
+
+    <div id="statsCard" class="panel">
+      <div class="stat-line"><span class="gold-ico">◆</span><span id="goldVal">300</span> emas</div>
+      <div class="fame-head">REPUTASI <b id="fameVal">0</b><span id="fameTitle" class="fame-title">Orang Asing</span></div>
+      <div class="fame-bar"><div id="fameFill"></div></div>
+    </div>
+
+    <div id="partyBar" class="panel">
+      <div class="party-head">PARTAI <kbd>C</kbd></div>
+      <div id="partySlots"></div>
+      <div id="partyName">Sigmund von Ehrenthal</div>
+    </div>
+
+    <div id="btnBar">
+      <button class="btn" id="btnRoster">Pasukan <kbd>P</kbd></button>
+      <button class="btn" id="btnBuild" disabled>Bangun Desa <kbd>B</kbd></button>
+    </div>
+
+    <div id="hint">A/D gerak · S langkah mundur · SPASI lompat · SHIFT lari · E bicara · C ganti karakter</div>
+
+    <div id="npcLabel" class="hidden"></div>
+    <div id="prompt" class="hidden"></div>
+    <div id="toast" class="hidden"></div>
+
+    <div id="dialogue" class="hidden">
+      <div id="dlgName"></div>
+      <div id="dlgText"></div>
+      <div class="dlg-next">▼ <kbd>E</kbd> / <kbd>SPASI</kbd> lanjut</div>
+    </div>
+  </div>
+
+  <!-- ═══════════ MODAL: TAVERN ═══════════ -->
+  <div class="modal hidden" id="modalTavern">
+    <div class="modal-box">
+      <div class="modal-head">
+        <span class="modal-title">Wirtshaus „Zum Goldenen Hirsch“</span>
+        <span class="modal-gold">◆ <b id="tavGold">0</b></span>
+        <button class="x" data-close>✕</button>
+      </div>
+      <div class="modal-sub">Rekrut companion — tiap NPC punya spesialis &amp; tier yang bisa dinaikkan</div>
+      <div id="tavList" class="list"></div>
+    </div>
+  </div>
+
+  <!-- ═══════════ MODAL: PASUKAN ═══════════ -->
+  <div class="modal hidden" id="modalRoster">
+    <div class="modal-box">
+      <div class="modal-head">
+        <span class="modal-title">Pasukan — Companion</span>
+        <span class="modal-gold">◆ <b id="rosGold">0</b></span>
+        <button class="x" data-close>✕</button>
+      </div>
+      <div class="modal-sub">Naikkan tier: I→II 200◆ (fame 30) · II→III 500◆ (fame 60, quest klans)</div>
+      <div id="rosList" class="list"></div>
+    </div>
+  </div>
+
+  <!-- ═══════════ MODAL: BANGUN DESA ═══════════ -->
+  <div class="modal hidden" id="modalBuild">
+    <div class="modal-box">
+      <div class="modal-head">
+        <span class="modal-title">Rencana Pembangunan Desa</span>
+        <span class="modal-gold">◆ <b id="bldGold">0</b></span>
+        <button class="x" data-close>✕</button>
+      </div>
+      <div class="modal-sub">Steinbach — material: kayu &amp; batu dari sekitar lembah · fame tiap bangunan naik</div>
+      <div id="bldList" class="list"></div>
+      <div class="modal-foot"><button class="btn small" id="btnReset">⟳ Reset progres</button></div>
+    </div>
+  </div>
+
+  <!-- ═══════════ INTRO ═══════════ -->
+  <div id="intro">
+    <div class="intro-title">STEINBACH</div>
+    <div class="intro-sub">Bab 1 — Bangun Nama · Lembah Ehrenthal</div>
+  </div>
+</div>
+
+<script src="game/data.js"></script>
+<script src="game/world.js"></script>
+<script src="game/main.js"></script>
+</body>
+</html>

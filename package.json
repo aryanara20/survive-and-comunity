@@ -1,0 +1,23 @@
+{
+  "name": "survive-and-comunity",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/aryanara20/survive-and-comunity.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/aryanara20/survive-and-comunity/issues"
+  },
+  "homepage": "https://github.com/aryanara20/survive-and-comunity#readme",
+  "dependencies": {
+    "@napi-rs/canvas": "^1.2.1"
+  }
+}

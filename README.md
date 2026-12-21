@@ -1,1 +1,42 @@
-# survive-and-comunity
+# survive-and-comunity — "STEINBACH"
+
+Game RPG **survive & community** di dunia yang dilanda perang (bukan zombie):
+kamu adalah **Sigmund von Ehrenthal**, mantan anak raja yang tersingkir ke desa
+terpencil **Steinbach**, membangun reputasi, merekrut penyintas, dan perlahan
+membangun kembali kekuasaan — Bab per Bab.
+
+## Menjalankan game
+
+```bash
+python3 -m http.server 8000
+# buka http://localhost:8000
+```
+
+Kontrol: **A/D** gerak · **S** langkah mundur · **SPASI** lompat · **SHIFT** lari
+· **E** bicara/interaksi · **C** ganti karakter · **P** pasukan · **B** bangun desa
+
+## Isi repo
+
+| Path | Isi |
+|---|---|
+| `index.html` + `game/` | Game Bab 1 — desa Steinbach, quest fame, tavern rekrut, switch char |
+| `docs/GAME_DESIGN.md` | Desain lengkap: konsep, sistem (fame/recruit/build/switch), peta dunia desa, outline Bab 1–5 |
+| `docs/CLANS.md` | **Breakdown clan & NPC knight** — 10 faksi, spesialisasi, roster per tier, jalur rekrut |
+| `assets/sprites/` | Sprite sheet pixel-art 32×32 (10 aksi + 6 varian warna) + metadata JSON |
+| `tools/` | Generator sprite sheet + test render headless desa (`node tools/test_world.js`) |
+
+## Sistem utama (Bab 1 sudah bisa dimainkan)
+
+- **Reputasi/fame** → gelar → unlock (recruit Tier II, event keturunan raja)
+- **Quest chain Bab 1**: sapa warga → tavern → rekrut → identitas anak raja
+- **Wirtshaus „Zum Goldenen Hirsch“**: rekrut companion (spec + tier I/II, bisa di-upgrade)
+- **Mode Bangun Desa** terbuka setelah diketahui sebagai keturunan raja
+- **Switch 4 karakter** `[C]` — Sigmund (royal), Reinhardt Adlerstein (Grand
+  Commander), Elara Rothbach, Wulf Hartenstein (terbuka per chapter)
+
+## Regenerasi aset
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install Pillow
+.venv/bin/python tools/generate_mercenary_sprites.py
+```
