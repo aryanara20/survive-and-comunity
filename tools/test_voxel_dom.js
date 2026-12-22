@@ -75,6 +75,19 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
   step(5); await wait(300); step(5);
 
+  /* equipment: awal telanjang, tombol 1-4 memunculkan item di tubuh */
+  assert(!byId["eq-weapon"].classList.contains("on"), "awal telanjang (tanpa pedang)");
+  fireKey("keydown", "3"); fireKey("keyup", "3"); step(1);
+  assert(byId["eq-weapon"].classList.contains("on"), "tombol 3 → pedang muncul");
+  fireKey("keydown", "2"); fireKey("keyup", "2"); step(1);
+  assert(byId["eq-armor"].classList.contains("on"), "tombol 2 → zirah muncul");
+  fireKey("keydown", "4"); fireKey("keyup", "4"); step(1);
+  assert(byId["eq-shield"].classList.contains("on"), "tombol 4 → perisai muncul");
+  fireKey("keydown", "1"); fireKey("keyup", "1"); step(1);
+  assert(byId["eq-tunic"].classList.contains("on"), "tombol 1 → baju muncul");
+  fireKey("keydown", "3"); fireKey("keyup", "3"); step(1);
+  assert(!byId["eq-weapon"].classList.contains("on"), "tombol 3 lagi → pedang lepas");
+
   /* jalan ke kanan (D) sampai prompt bicara muncul */
   fireKey("keydown", "d");
   let got = false, g = 0;

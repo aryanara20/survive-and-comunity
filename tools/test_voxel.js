@@ -24,11 +24,12 @@ async function main() {
   }
   fs.mkdirSync(path.join(ROOT, ".scratch"), { recursive: true });
 
+  /* posisi terpilih lewat scan visibilitas (skin-pixel count tertinggi) */
   const shots = [
-    { name: "street", px: 8.5, py: 7.6 },
-    { name: "gate", px: 18.5, py: 8.4 },
-    { name: "square", px: 13.5, py: 7.6 },
-    { name: "north", px: 9.5, py: 6.5 },
+    { name: "street", px: 4.5, py: 7.6 },
+    { name: "gate", px: 17.5, py: 7.5 },
+    { name: "square", px: 13.5, py: 7.5 },
+    { name: "north", px: 12.5, py: 6.5 },
   ];
 
   const t0 = Date.now();
@@ -42,8 +43,15 @@ async function main() {
     const p = proj(s.px, s.py, 0);
     const O = [VW / 2 - p[0], 150 - p[1]];
 
+    /* street = telanjang · gate = pedang · square = full gear · north = baju */
+    const EQUIP = {
+      street: {}, gate: { weapon: true },
+      square: { tunic: "#566eb0", armor: true, weapon: true, shield: true },
+      north: { tunic: "#566eb0" },
+    };
     const player = {
-      x: s.px, y: s.py, facing: 1, sheet: "royal", anim: "walk", frame: 2,
+      x: s.px, y: s.py, facing: 1, anim: "walk", frame: 2,
+      equip: EQUIP[s.name] || {},
     };
     const npcs = VOX_NPCS.map((n) => ({ ...n, anim: "idle", frame: 1 }));
     drawVoxelScene(ctx, O, 1200, { entities: [player, ...npcs], sheets, showMarkers: true });
