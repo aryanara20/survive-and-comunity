@@ -21,7 +21,7 @@ Kontrol: **A/D** gerak · **S** langkah mundur · **SPASI** lompat · **SHIFT** 
 |---|---|
 | `index.html` + `game/` | Game Bab 1 — desa Steinbach, quest fame, tavern rekrut, switch char |
 | `iso.html` + `game/iso.js` | **Demo tampilan isometrik 2.5D** dari desa yang sama (proyeksi 2:1, atap piramida, NPC wander) — eksperimen view, terpisah dari peta samping utama |
-| `voxel.html` + `game/voxel.js` | **Demo isometrik 3D VOXEL** — desa dibangun ulang dari kubus 1×1×1 (painter sort x+y+z, ground di-bake, tekstur blok per-voxel) |
+| `voxel.html` + `game/voxel.js` | **Demo voxel 3D (three.js WebGL)** — desa dari kubus 1×1×1, kamera ortografis isometrik 2:1, tubuh char telanjang + equipment (tombol 1-4) muncul di badan saat di-equip |
 | `docs/GAME_DESIGN.md` | Desain lengkap: konsep, sistem (fame/recruit/build/switch), peta dunia desa, outline Bab 1–5 |
 | `docs/CLANS.md` | **Breakdown clan & NPC knight** — 10 faksi, spesialisasi, roster per tier, jalur rekrut |
 | `assets/sprites/` | Sprite sheet pixel-art 32×32 (10 aksi + 6 varian warna) + metadata JSON |

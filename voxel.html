@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>STEINBACH — Voxel Isometrik 3D</title>
+<title>STEINBACH — Voxel 3D (three.js)</title>
 <style>
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body {
@@ -19,7 +19,7 @@ html, body {
 }
 canvas#game {
   position: absolute; inset: 0; width: 100%; height: 100%;
-  image-rendering: pixelated; image-rendering: crisp-edges;
+  display: block;
 }
 #hud { position: absolute; inset: 0; pointer-events: none; }
 #hud kbd {
@@ -103,7 +103,7 @@ canvas#game {
   <canvas id="game" width="512" height="288"></canvas>
   <div id="hud">
     <div class="chip">STEINBACH · VOXEL 3D
-      <span class="sub">Bab 1 — isometric voxel block</span>
+      <span class="sub">Bab 1 — three.js WebGL voxel</span>
     </div>
     <a id="back" href="index.html">← beranda</a>
     <div id="label" class="hidden"></div>
@@ -123,6 +123,9 @@ canvas#game {
     </div>
   </div>
 </div>
-<script src="game/voxel.js"></script>
+<script type="importmap">
+{"imports": { "three": "./node_modules/three/build/three.module.js" }}
+</script>
+<script type="module" src="game/voxel.js"></script>
 </body>
 </html>

@@ -18,6 +18,7 @@
   },
   "homepage": "https://github.com/aryanara20/survive-and-comunity#readme",
   "dependencies": {
-    "@napi-rs/canvas": "^1.2.1"
+    "@napi-rs/canvas": "^1.2.1",
+    "three": "^0.188.0"
   }
 }

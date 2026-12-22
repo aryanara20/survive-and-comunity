@@ -1,33 +1,24 @@
-/* ═══════════ STEINBACH — VIEW ISOMETRIK 3D VOXEL ═══════════
- * Desa dibangun dari kubus voxel 1×1×1 (proyeksi 2:1, Z=16px),
- * diurutkan kedalaman x+y+z (painter), ground di-bake sekali.
- * Bootstrap browser hanya jalan jika ada `document` (test headless aman).
+/* ═══════════ STEINBACH — VOXEL 3D (three.js) ═══════════
+ * Desa dari kubus voxel, dirender WebGL oleh three.js dengan kamera
+ * ortografis isometrik (2:1). Tubuh char dasar telanjang; equipment
+ * (baju/zirah/pedang/perisai) muncul sebagai kotak di tubuh saat di-equip.
+ * Modul ESM: jalan di browser (importmap) dan node (test headless, tanpa WebGL).
  */
+import * as THREE from "three";
 
 const VX = {
-  HW: 16, HH: 8, ZH: 16,          /* setengah lebar, setengah tinggi, tinggi voxel */
   speedWalk: 2.8, speedRun: 4.6,
   MAP: [-8, -6, 33, 22],           /* rect ground: x0,y0,x1,y1 (inklusif) */
 };
 
-/* ── warna & shading ── */
+/* ── util warna ── */
 function hexRGB(h) {
   const n = parseInt(h.slice(1), 16);
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
-function shade(hex, f) {
-  const [r, g, b] = hexRGB(hex);
-  const m = (c) => Math.round(f >= 0 ? c + (255 - c) * f : c * (1 + f));
-  return `rgb(${m(r)},${m(g)},${m(b)})`;
-}
 function ihash(n) {
   const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
   return s - Math.floor(s);
-}
-
-/* ── proyeksi isometrik (z dalam satuan voxel) ── */
-function proj(x, y, z) {
-  return [(x - y) * VX.HW, (x + y) * VX.HH - (z || 0) * VX.ZH];
 }
 
 /* ═══════════ VOXEL STORE ═══════════ */
@@ -235,7 +226,21 @@ function buildVillage() {
 }
 buildVillage();
 
-/* ═══════════ GROUND (di-bake sekali) ═══════════ */
+/* ── sel yang tampak (muka atas/+y/+x terbuka) → untuk test & debug ── */
+let shellCache = null;
+function shellCells() {
+  if (!shellCache) {
+    shellCache = [];
+    for (const [key, c] of vox) {
+      const [x, y, z] = key.split(",").map(Number);
+      if (!hasV(x, y, z + 1) || !hasV(x, y + 1, z) || !hasV(x + 1, y, z))
+        shellCache.push({ x, y, z, c });
+    }
+  }
+  return shellCache;
+}
+
+/* ── warna tanah per sel ── */
 function groundColor(i, j) {
   const h = ihash(i * 3.7 + j * 11.3);
   if (i >= 0 && i < 26 && j >= 0 && j < 16) {
@@ -246,113 +251,6 @@ function groundColor(i, j) {
   }
   if (h > 0.965) return "#8a9a5e";
   return h < 0.5 ? "#6a7f4a" : h < 0.8 ? "#718a4f" : "#637a45";
-}
-
-function makeCanvas(w, h) {
-  if (typeof createCanvas === "function") { const c = createCanvas(w, h); return c; }
-  const c = document.createElement("canvas");
-  c.width = w; c.height = h;
-  return c;
-}
-
-function bakeGround() {
-  const [gx0, gy0, gx1, gy1] = VX.MAP;
-  /* batas dunia pada proyeksi */
-  let minSx = 1e9, maxSx = -1e9, minSy = 1e9, maxSy = -1e9;
-  for (const [cx, cy] of [[gx0, gy0], [gx1 + 1, gy0], [gx0, gy1 + 1], [gx1 + 1, gy1 + 1]]) {
-    const p = proj(cx, cy, 0);
-    minSx = Math.min(minSx, p[0]); maxSx = Math.max(maxSx, p[0]);
-    minSy = Math.min(minSy, p[1]); maxSy = Math.max(maxSy, p[1]);
-  }
-  minSx -= 16; maxSx += 16; minSy -= 8; maxSy += 16 + 2 * VX.ZH;
-  const M = 6;
-  const w = maxSx - minSx + M * 2, h = maxSy - minSy + M * 2;
-  const ox = -minSx + M, oy = -minSy + M;
-  const c = makeCanvas(w, h);
-  const g = c.getContext("2d");
-  g.imageSmoothingEnabled = false;
-
-  const P = (x, y) => { const p = proj(x, y, 0); return [p[0] + ox, p[1] + oy]; };
-  const topFace = (i, j, col) => {
-    const a = P(i, j), b = P(i + 1, j), d = P(i + 1, j + 1), e = P(i, j + 1);
-    fillPoly(g, [a, b, d, e], col);
-  };
-  const band = (p0, p1, col) =>   /* muka tegak 1 tinggi dari tepi p0→p1 */
-    fillPoly(g, [p0, p1, [p1[0], p1[1] + VX.ZH], [p0[0], p0[1] + VX.ZH]], col);
-
-  for (let j = gy0; j <= gy1; j++)
-    for (let i = gx0; i <= gx1; i++)
-      topFace(i, j, groundColor(i, j));
-
-  /* tepi chunk: lapisan tanah + batu (sisi +x & +y yang tampak) */
-  for (let j = gy0; j <= gy1; j++) {
-    if (true) { /* sisi +x hanya di batas timur */
-      const a = P(gx1 + 1, j), b = P(gx1 + 1, j + 1);
-      band(a, b, "#6e5238");
-      fillPoly(g, [[a[0], a[1] + VX.ZH], [b[0], b[1] + VX.ZH],
-                   [b[0], b[1] + 2 * VX.ZH], [a[0], a[1] + 2 * VX.ZH]], "#57575c");
-    }
-  }
-  for (let i = gx0; i <= gx1; i++) {
-    const a = P(i, gy1 + 1), b = P(i + 1, gy1 + 1);
-    band(a, b, "#6e5238");
-    fillPoly(g, [[a[0], a[1] + VX.ZH], [b[0], b[1] + VX.ZH],
-                 [b[0], b[1] + 2 * VX.ZH], [a[0], a[1] + 2 * VX.ZH]], "#57575c");
-  }
-  return { c, ox, oy };
-}
-
-/* ═══════════ LIST VOXEL (urut kedalaman, pra-kalkulasi warna) ═══════════ */
-const VOX_LIST = [];
-{
-  for (const [key, base] of vox) {
-    const [x, y, z] = key.split(",").map(Number);
-    let f = 0;
-    if (!hasV(x, y, z + 1)) f |= 1;        /* atas */
-    if (!hasV(x, y + 1, z)) f |= 2;        /* sisi kiri (+y) */
-    if (!hasV(x + 1, y, z)) f |= 4;        /* sisi kanan (+x) */
-    if (!f) continue;                       /* tersembunyi penuh */
-    /* variasi warna halus per voxel → tekstur blok (dari HEX, bukan string rgb) */
-    const jit = (ihash(x * 7.3 + y * 13.1 + z * 3.7) - 0.5) * 0.13;
-    const [r0, g0, b0] = hexRGB(base).map((c) => Math.max(0, Math.min(255, c * (1 + jit))));
-    const mx = (f) => {
-      const t = (c) => Math.round(f >= 0 ? c + (255 - c) * f : c * (1 + f));
-      return `rgb(${t(r0)},${t(g0)},${t(b0)})`;
-    };
-    const p = proj(x, y, z + 1);
-    VOX_LIST.push({
-      k: x + y + z, x, y, z, f,
-      sx: p[0], sy: p[1],
-      ct: mx(0.15), cl: mx(-0.30), cr: mx(0),
-    });
-  }
-  VOX_LIST.sort((a, b) => a.k - b.k || a.x - b.x || a.y - b.y);
-}
-
-/* poligon dengan perluasan 0.7px dari centroid — menutup celah AA antar-bidang */
-function fillPoly(ctx, pts, fill) {
-  let cx = 0, cy = 0;
-  for (const p of pts) { cx += p[0]; cy += p[1]; }
-  cx /= pts.length; cy /= pts.length;
-  ctx.fillStyle = fill;
-  ctx.beginPath();
-  for (let i = 0; i < pts.length; i++) {
-    const dx = pts[i][0] - cx, dy = pts[i][1] - cy;
-    const len = Math.hypot(dx, dy) || 1;
-    const ex = pts[i][0] + (dx / len) * 0.7, ey = pts[i][1] + (dy / len) * 0.7;
-    if (i === 0) ctx.moveTo(ex, ey); else ctx.lineTo(ex, ey);
-  }
-  ctx.closePath(); ctx.fill();
-}
-
-/* ── gambar 1 voxel (offset muka tetap dari pojok atas) ── */
-function drawVx(ctx, sx, sy, v) {
-  if (v.f & 1)   /* atas */
-    fillPoly(ctx, [[sx, sy], [sx + 16, sy + 8], [sx, sy + 16], [sx - 16, sy + 8]], v.ct);
-  if (v.f & 2)   /* kiri (+y) */
-    fillPoly(ctx, [[sx - 16, sy + 8], [sx, sy + 16], [sx, sy + 32], [sx - 16, sy + 24]], v.cl);
-  if (v.f & 4)   /* kanan (+x) */
-    fillPoly(ctx, [[sx + 16, sy + 8], [sx, sy + 16], [sx, sy + 32], [sx + 16, sy + 24]], v.cr);
 }
 
 /* ═══════════ NPC ═══════════ */
@@ -377,10 +275,7 @@ const VOX_NPCS = [
     lines: ["Gerbang tertutup. Raider Grauzahn berkumpul di pass — Bab 2, kawan."] },
 ];
 
-/* ═══════════ MANUSIA VOXEL + SISTEM EQUIPMENT ═══════════
- * Tubuh dasar: telanjang (kulit + kain penutup). Equipment ditambahkan
- * sebagai kotak overlay yang muncul di tubuh saat di-equip.
- */
+/* ═══════════ WARNA TUBUH & EQUIPMENT ═══════════ */
 const H = {
   SKIN: "#e0ac69", HAIR: "#4a3524", CLOTH: "#6b4a2f", EYE: "#26262e",
   STEEL: "#b8b8c8", STEEL_L: "#dfe4ee", STEEL_D: "#767686",
@@ -388,44 +283,260 @@ const H = {
   ROYAL: "#566eb0",
 };
 
-const shCache = new Map();
-function sh3(hex) {
-  let v = shCache.get(hex);
-  if (!v) {
-    const [r, g, b] = hexRGB(hex);
-    const m = (f) => {
-      const t = (c) => Math.round(f >= 0 ? c + (255 - c) * f : c * (1 + f));
-      return `rgb(${t(r)},${t(g)},${t(b)})`;
-    };
-    v = { ct: m(0.15), cl: m(-0.30), cr: m(0) };
-    shCache.set(hex, v);
+/* ═══════════ MATERIAL & GEOMETRI (dipakai bersama) ═══════════ */
+const matCache = new Map();
+const GLOW = new Set([LIT, GLASS_B, "#e8842c", "#ff9a3c"]);   /* selalu terang */
+function matFor(hex) {
+  let m = matCache.get(hex);
+  if (!m) {
+    m = GLOW.has(hex)
+      ? new THREE.MeshBasicMaterial({ color: hex })
+      : new THREE.MeshLambertMaterial({ color: hex });
+    matCache.set(hex, m);
   }
-  return v;
+  return m;
+}
+const UNIT = new THREE.BoxGeometry(1, 1, 1);
+function boxMesh(hex, sx, sy, sz, cx, cy, cz) {
+  const mesh = new THREE.Mesh(UNIT, matFor(hex));
+  mesh.scale.set(sx, sy, sz);
+  mesh.position.set(cx, cy, cz);
+  return mesh;
 }
 
-/* kubus dunia-nyata (bisa pecahan) → 3 muka tampak */
-function drawBox3(ctx, O, b) {
-  const P = (x, y, z) => { const q = proj(x, y, z); return [O[0] + q[0], O[1] + q[1]]; };
-  const s = sh3(b.c);
-  const { x0, y0, z0, x1, y1, z1 } = b;
-  fillPoly(ctx, [P(x0, y0, z1), P(x1, y0, z1), P(x1, y1, z1), P(x0, y1, z1)], s.ct);
-  fillPoly(ctx, [P(x0, y1, z1), P(x1, y1, z1), P(x1, y1, z0), P(x0, y1, z0)], s.cl);
-  fillPoly(ctx, [P(x1, y0, z1), P(x1, y1, z1), P(x1, y1, z0), P(x1, y0, z0)], s.cr);
+/* ═══════════ MANUSIA VOXEL + SISTEM EQUIPMENT ═══════════
+ * Koordinat lokal: +Z = arah hadap (dx lama), +X = samping (dy lama),
+ * +Y = atas (z lama). Tubuh dasar telanjang; equipment = grup overlay.
+ */
+function createCharacter(opts = {}) {
+  const group = new THREE.Group();
+  const tunicMat = new THREE.MeshLambertMaterial({ color: H.ROYAL });
+
+  const B = (hex, dx0, dx1, dy0, dy1, z0, z1) =>
+    boxMesh(hex, dy1 - dy0, z1 - z0, dx1 - dx0,
+      (dy0 + dy1) / 2, (z0 + z1) / 2, (dx0 + dx1) / 2);
+
+  /* anak kotak di dalam grup anggota badan: posisi relatif terhadap grup */
+  const sub = (grp, hex, ...args) => {
+    const m = B(hex, ...args);
+    m.position.x -= grp.position.x;
+    m.position.y -= grp.position.y;
+    m.position.z -= grp.position.z;
+    grp.add(m);
+    return m;
+  };
+
+  /* ── kaki (berayun saat jalan) ── */
+  const legF = new THREE.Group(); legF.position.set(0.21, 0, 0);
+  sub(legF, H.SKIN, -0.17, 0.17, 0.06, 0.36, 0, 0.92);
+  const bootF = sub(legF, H.BOOT, -0.19, 0.19, 0.04, 0.38, 0, 0.34);
+  bootF.visible = false;
+  const legB = new THREE.Group(); legB.position.set(-0.21, 0, 0);
+  sub(legB, H.SKIN, -0.17, 0.17, -0.36, -0.06, 0, 0.92);
+  const bootB = sub(legB, H.BOOT, -0.19, 0.19, -0.38, -0.04, 0, 0.34);
+  bootB.visible = false;
+  group.add(legF, legB);
+
+  /* ── pinggul + dada telanjang ── */
+  const hips = B(H.CLOTH, -0.26, 0.26, -0.42, 0.42, 0.92, 1.24);
+  const torso = B(H.SKIN, -0.25, 0.25, -0.39, 0.39, 1.24, 2.02);
+  group.add(hips, torso);
+
+  /* ── lengan (berayun; lengan depan memegang senjata) ── */
+  const armF = new THREE.Group(); armF.position.set(0.53, 1.535, 0);
+  sub(armF, H.SKIN, -0.15, 0.15, 0.40, 0.66, 1.15, 1.92);
+  const sleeveF = boxMesh(H.ROYAL, 0.30, 0.26, 0.34, 0, 0.275, 0);
+  sleeveF.material = tunicMat; sleeveF.visible = false;
+  armF.add(sleeveF);
+  const armB = new THREE.Group(); armB.position.set(-0.53, 1.535, 0);
+  sub(armB, H.SKIN, -0.15, 0.15, -0.66, -0.40, 1.15, 1.92);
+  const sleeveB = boxMesh(H.ROYAL, 0.30, 0.26, 0.34, 0, 0.275, 0);
+  sleeveB.material = tunicMat; sleeveB.visible = false;
+  armB.add(sleeveB);
+  group.add(armF, armB);
+
+  /* ── kepala, rambut, mata ── */
+  const head = B(H.SKIN, -0.31, 0.31, -0.31, 0.31, 2.02, 2.66);
+  const hair = B(H.HAIR, -0.32, 0.32, -0.32, 0.32, 2.54, 2.68);
+  group.add(head, hair);
+  const eyes = new THREE.Group();
+  eyes.add(B(H.EYE, 0.30, 0.33, -0.16, -0.04, 2.28, 2.40));
+  eyes.add(B(H.EYE, 0.30, 0.33, 0.04, 0.16, 2.28, 2.40));
+  group.add(eyes);
+
+  /* ── EQUIPMENT: grup overlay yang muncul saat di-equip ── */
+  const equipTunic = new THREE.Group();
+  {
+    const m = boxMesh(H.ROYAL, 0.82, 1.12, 0.54, 0, 1.48, 0);
+    m.material = tunicMat;
+    equipTunic.add(m);
+  }
+  const equipArmor = new THREE.Group();
+  equipArmor.add(B(H.STEEL, -0.29, 0.29, -0.44, 0.44, 1.18, 2.06));     /* dada */
+  equipArmor.add(B(H.STEEL, -0.22, 0.22, 0.38, 0.72, 1.94, 2.22));      /* bahu depan */
+  equipArmor.add(B(H.STEEL, -0.22, 0.22, -0.72, -0.38, 1.94, 2.22));    /* bahu belakang */
+  equipArmor.add(B(H.STEEL, -0.35, 0.35, -0.35, 0.35, 2.10, 2.74));     /* helm */
+  equipArmor.add(B(H.STEEL_D, 0.34, 0.37, -0.22, 0.22, 2.28, 2.44));    /* visor */
+  const equipWeapon = new THREE.Group();
+  equipWeapon.add(B(H.GOLD, 0.06, 0.16, 0.49, 0.59, 1.02, 1.14));       /* pommel */
+  equipWeapon.add(B(H.GRIP, 0.06, 0.16, 0.47, 0.61, 1.14, 1.42));       /* gagang */
+  equipWeapon.add(B(H.STEEL_D, 0.05, 0.17, 0.34, 0.72, 1.42, 1.54));    /* pelindung */
+  equipWeapon.add(B(H.STEEL_L, 0.06, 0.16, 0.49, 0.59, 1.54, 2.62));    /* bilah */
+  equipWeapon.add(B(H.STEEL, 0.08, 0.14, 0.51, 0.57, 2.62, 2.74));      /* ujung */
+  const equipShield = new THREE.Group();
+  equipShield.add(B(H.WOOD, 0.26, 0.40, -0.16, 0.44, 0.96, 1.86));      /* papan */
+  equipShield.add(B(H.STEEL, 0.40, 0.46, 0.08, 0.24, 1.30, 1.56));      /* boss */
+  equipShield.add(B(H.GOLD, 0.40, 0.45, -0.10, 0.40, 1.02, 1.14));      /* list */
+  equipTunic.visible = equipArmor.visible = equipWeapon.visible = equipShield.visible = false;
+  group.add(equipTunic, equipArmor, equipWeapon, equipShield);
+
+  const ch = {
+    group, eyes, tunicMat,
+    equipG: { tunic: equipTunic, armor: equipArmor, weapon: equipWeapon, shield: equipShield },
+    sleeveF, sleeveB, bootF, bootB,
+    equip: {},
+
+    setEquip(eq) {
+      eq = eq || {};
+      ch.equip = { ...eq };
+      const tOn = !!eq.tunic;
+      equipTunic.visible = tOn;
+      sleeveF.visible = sleeveB.visible = tOn;
+      if (tOn) tunicMat.color.set(eq.tunic);
+      const aOn = !!eq.armor;
+      equipArmor.visible = aOn;
+      bootF.visible = bootB.visible = aOn;
+      eyes.visible = !aOn;                    /* helm menutup mata */
+      equipWeapon.visible = !!eq.weapon;
+      equipShield.visible = !!eq.shield;
+      return ch;
+    },
+    setFacing(fx, fy) { group.rotation.y = Math.atan2(fx, fy); },
+    setPosition(x, y) { group.position.x = x; group.position.z = y; },
+    applyPose(swing, bob) {
+      legF.position.z = swing;
+      legB.position.z = -swing;
+      armF.position.z = -swing * 0.7;
+      armB.position.z = swing * 0.7;
+      group.position.y = bob;
+    },
+    data: opts,
+  };
+  ch.setEquip(opts.equip || {});
+  return ch;
 }
 
-/* lokal (dx arah hadap) → dunia; k = kedalaman titik tengah */
-function hb(e, bob, dx0, dx1, dy0, dy1, z0, z1, c, k, o) {
-  const f = e.facing >= 0 ? 1 : -1;
-  let x0 = e.x + f * dx0, x1 = e.x + f * dx1;
-  if (x0 > x1) { const t = x0; x0 = x1; x1 = t; }
-  const y0 = e.y + dy0, y1 = e.y + dy1;
-  const kk = k !== undefined ? k
-    : (x0 + x1) / 2 + (y0 + y1) / 2 + (z0 + z1) / 2 + bob;
-  return { x0, y0, z0: z0 + bob, x1, y1, z1: z1 + bob, c, k: kk, o: o || 0 };
+/* ── bayangan datar di tanah ── */
+function makeShadow() {
+  const g = new THREE.CircleGeometry(0.4, 4);
+  const m = new THREE.MeshBasicMaterial({
+    color: "#140e08", transparent: true, opacity: 0.32,
+    depthWrite: false,
+  });
+  const s = new THREE.Mesh(g, m);
+  s.rotation.x = -Math.PI / 2;
+  s.rotation.z = Math.PI / 4;               /* wajah diamond */
+  s.position.y = 0.02;
+  return s;
 }
 
-function humanParts(e, out) {
-  const eq = e.equip || {};
+/* ═══════════ DUNIA → THREE ═══════════ */
+const SKY = "#a9c8dd";
+
+function buildGround() {
+  const [x0, y0, x1, y1] = VX.MAP;
+  const w = x1 - x0 + 1, d = y1 - y0 + 1;
+  const cv = document.createElement("canvas");
+  cv.width = w; cv.height = d;
+  const g = cv.getContext("2d");
+  for (let j = y0; j <= y1; j++)
+    for (let i = x0; i <= x1; i++) {
+      g.fillStyle = groundColor(i, j);
+      g.fillRect(i - x0, j - y0, 1, 1);
+    }
+  const tex = new THREE.CanvasTexture(cv);
+  tex.magFilter = THREE.NearestFilter;
+  tex.minFilter = THREE.NearestFilter;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const top = new THREE.MeshLambertMaterial({ map: tex });
+  const dirt = new THREE.MeshLambertMaterial({ color: "#66513a" });
+  const geo = new THREE.BoxGeometry(w, 0.8, d);
+  const mats = [dirt, dirt, top, dirt, dirt, dirt];
+  const mesh = new THREE.Mesh(geo, mats);
+  mesh.position.set((x0 + x1 + 1) / 2, -0.4, (y0 + y1 + 1) / 2);
+  return mesh;
+}
+
+/* node test tanpa DOM: pakai sel solid sebagai pengganti tekstur */
+function buildGroundNode() {
+  const [x0, y0, x1, y1] = VX.MAP;
+  const w = x1 - x0 + 1, d = y1 - y0 + 1;
+  const mesh = new THREE.Mesh(
+    new THREE.BoxGeometry(w, 0.8, d),
+    new THREE.MeshLambertMaterial({ color: "#63814b" })
+  );
+  mesh.position.set((x0 + x1 + 1) / 2, -0.4, (y0 + y1 + 1) / 2);
+  return mesh;
+}
+
+function buildVillageMeshes(scene) {
+  const groups = new Map();               /* hex → [pos] */
+  for (const { x, y, z, c } of shellCells()) {
+    if (!groups.has(c)) groups.set(c, []);
+    groups.get(c).push([x, y, z]);
+  }
+  const m4 = new THREE.Matrix4();
+  let total = 0;
+  for (const [hex, list] of groups) {
+    const im = new THREE.InstancedMesh(UNIT, matFor(hex), list.length);
+    for (let i = 0; i < list.length; i++) {
+      const [x, y, z] = list[i];
+      m4.makeTranslation(x + 0.5, z + 0.5, y + 0.5);
+      im.setMatrixAt(i, m4);
+      const jit = 1 + (ihash(x * 7.3 + y * 13.1 + z * 3.7) - 0.5) * 0.13;
+      im.setColorAt(i, new THREE.Color(jit, jit, jit));
+    }
+    im.instanceMatrix.needsUpdate = true;
+    if (im.instanceColor) im.instanceColor.needsUpdate = true;
+    scene.add(im);
+    total += list.length;
+  }
+  return total;
+}
+
+/* ═══════════ KAMERA ISOMETRIK ═══════════
+ * Arah (1,1,1): azimuth 45°, elevasi 35.26° → proyeksi 2:1 persis
+ * seperti renderer lama (sx ∝ x−y, sy ∝ (x+y)/2 − z).
+ */
+function createIsoCamera(aspect) {
+  const FS = 16;   /* tinggi frustum dalam satuan dunia */
+  const cam = new THREE.OrthographicCamera(
+    -FS * aspect / 2, FS * aspect / 2, FS / 2, -FS / 2, 0.1, 220);
+  return cam;
+}
+function placeCam(cam, tx, ty, tz, dist = 60) {
+  const k = dist / Math.sqrt(3);
+  cam.position.set(tx + k, ty + k, tz + k);
+  cam.lookAt(tx, ty, tz);
+}
+function setCamAspect(cam, aspect) {
+  const FS = 16;
+  cam.left = -FS * aspect / 2; cam.right = FS * aspect / 2;
+  cam.top = FS / 2; cam.bottom = -FS / 2;
+  cam.updateProjectionMatrix();
+}
+
+/* ═══════════ ANIMASI ═══════════ */
+const ANIM_FPS = { idle: 6, walk: 10, run: 14 };
+function stepAnim(e, dt) {
+  const fps = ANIM_FPS[e.anim] || 6;
+  e.at += dt;
+  if (e.at >= 1 / fps) {
+    e.at -= 1 / fps;
+    e.frame = ((e.frame || 0) + 1) % (e.anim === "idle" ? 4 : 6);
+  }
+}
+function poseOf(e) {
   const idle = !e.anim || e.anim === "idle";
   const maxF = idle ? 4 : 6;
   const ph = (((e.frame || 0) % maxF) / maxF) * Math.PI * 2;
@@ -434,283 +545,132 @@ function humanParts(e, out) {
   const swing = walking ? Math.sin(ph) * (run ? 0.26 : 0.17) : 0;
   const bob = idle ? Math.sin(ph) * 0.015
     : Math.abs(Math.sin(ph)) * (run ? 0.09 : 0.045);
+  return { swing, bob };
+}
 
-  /* bayangan di tanah */
-  out.push({ k: e.x + e.y - 0.05, o: 0, shadow: true, sx: e.x, sy: e.y });
+/* ═══════════ GAME (murni three.js — bisa diuji headless) ═══════════ */
+function createGame(opts = {}) {
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(SKY);
+  scene.fog = new THREE.Fog(SKY, 50, 130);
 
-  const B = (dx0, dx1, dy0, dy1, z0, z1, c, k, o) => {
-    const p = hb(e, bob, dx0, dx1, dy0, dy1, z0, z1, c, k, o);
-    out.push(p);
-    return p;
+  scene.add(new THREE.HemisphereLight(0xdfeeff, 0x8a7a5a, 1.0));
+  const sun = new THREE.DirectionalLight(0xfff2dd, 1.35);
+  sun.position.set(18, 30, 10);
+  scene.add(sun);
+  const forge = new THREE.PointLight(0xff9a3c, 14, 6, 2);
+  forge.position.set(14.5, 1.2, 5.05);
+  scene.add(forge);
+
+  scene.add(typeof document !== "undefined" ? buildGround() : buildGroundNode());
+  const voxCount = buildVillageMeshes(scene);
+
+  /* ── player: MULAI TELANJANG ── */
+  const playerChar = createCharacter({ equip: {} });
+  const playerShadow = makeShadow();
+  scene.add(playerChar.group, playerShadow);
+  const player = {
+    x: 4.5, y: 7.6, dir: [1, 0],
+    anim: "idle", frame: 0, at: 0, moving: false, equip: {},
+    char: playerChar,
   };
 
-  /* ── kaki telanjang ── */
-  const legF = B(swing - 0.17, swing + 0.17, 0.06, 0.36, 0, 0.92, H.SKIN);
-  const legB = B(-swing - 0.17, -swing + 0.17, -0.36, -0.06, 0, 0.92, H.SKIN);
-  /* kain penutup (bagian dasar tubuh) */
-  const hips = B(-0.26, 0.26, -0.42, 0.42, 0.92, 1.24, H.CLOTH);
-  /* dada telanjang */
-  const torso = B(-0.25, 0.25, -0.39, 0.39, 1.24, 2.02, H.SKIN);
-  /* lengan: depan (y+) memegang senjata, belakang (y−) di balik tubuh */
-  const armF = B(-0.15 - swing * 0.7, 0.15 - swing * 0.7, 0.40, 0.66, 1.15, 1.92, H.SKIN);
-  const armB = B(-0.15 + swing * 0.7, 0.15 + swing * 0.7, -0.66, -0.40, 1.15, 1.92, H.SKIN);
-  /* kepala, rambut, mata (mata hanya bila tak ada helm) */
-  const head = B(-0.31, 0.31, -0.31, 0.31, 2.02, 2.66, H.SKIN);
-  B(-0.32, 0.32, -0.32, 0.32, 2.54, 2.68, H.HAIR, head.k, 1);
-  if (!eq.armor) {
-    B(0.30, 0.33, -0.16, -0.04, 2.28, 2.40, H.EYE);
-    B(0.30, 0.33, 0.04, 0.16, 2.28, 2.40, H.EYE);
-  }
-
-  /* ── EQUIPMENT (overlay muncul saat di-equip) ── */
-  if (eq.tunic) {
-    /* baju/kemeja menutupi dada + pinggul + lengan atas */
-    B(-0.27, 0.27, -0.41, 0.41, 0.92, 2.04, eq.tunic, Math.max(hips.k, torso.k), 1);
-    B(-0.17 - swing * 0.7, 0.17 - swing * 0.7, 0.38, 0.68, 1.68, 1.94, eq.tunic, armF.k, 1);
-    B(-0.17 + swing * 0.7, 0.17 + swing * 0.7, -0.68, -0.38, 1.68, 1.94, eq.tunic, armB.k, 1);
-  }
-  if (eq.armor) {
-    /* zirah dada + tanduk bahu + helm + bot */
-    B(-0.29, 0.29, -0.44, 0.44, 1.18, 2.06, H.STEEL, torso.k, 1);
-    B(-0.22, 0.22, 0.38, 0.72, 1.94, 2.22, H.STEEL);
-    B(-0.22, 0.22, -0.72, -0.38, 1.94, 2.22, H.STEEL);
-    B(-0.35, 0.35, -0.35, 0.35, 2.10, 2.74, H.STEEL);
-    B(0.34, 0.37, -0.22, 0.22, 2.28, 2.44, H.STEEL_D);   /* visor */
-    B(swing - 0.19, swing + 0.19, 0.04, 0.38, 0, 0.34, H.BOOT, legF.k, 1);
-    B(-swing - 0.19, -swing + 0.19, -0.38, -0.04, 0, 0.34, H.BOOT, legB.k, 1);
-  }
-  if (eq.weapon) {
-    /* pedang tegak di tangan depan (y+) */
-    const kMin = armF.k + 0.01;
-    const sw = (dx0, dx1, dy0, dy1, z0, z1, c) => {
-      const q = hb(e, bob, dx0, dx1, dy0, dy1, z0, z1, c);
-      q.k = Math.max(q.k, kMin);
-      out.push(q);
-    };
-    sw(0.06, 0.16, 0.49, 0.59, 1.02, 1.14, H.GOLD);        /* pommel */
-    sw(0.06, 0.16, 0.47, 0.61, 1.14, 1.42, H.GRIP);        /* gagang */
-    sw(0.05, 0.17, 0.34, 0.72, 1.42, 1.54, H.STEEL_D);     /* pelindung */
-    sw(0.06, 0.16, 0.49, 0.59, 1.54, 2.62, H.STEEL_L);     /* bilah */
-    sw(0.08, 0.14, 0.51, 0.57, 2.62, 2.74, H.STEEL);       /* ujung */
-  }
-  if (eq.shield) {
-    /* perisai dipegang di depan (menonjol ke arah +x) */
-    const kMin = armF.k + 0.01;
-    const sh = (dx0, dx1, dy0, dy1, z0, z1, c, o) => {
-      const q = hb(e, bob, dx0, dx1, dy0, dy1, z0, z1, c);
-      q.k = Math.max(q.k, kMin);
-      q.o = o || 0;
-      out.push(q);
-    };
-    sh(0.26, 0.40, -0.16, 0.44, 0.96, 1.86, H.WOOD);       /* papan kayu */
-    sh(0.40, 0.46, 0.08, 0.24, 1.30, 1.56, H.STEEL, 1);    /* boss besi */
-    sh(0.40, 0.45, -0.10, 0.40, 1.02, 1.14, H.GOLD, 1);    /* list emas */
-  }
-}
-
-function drawHumanItem(ctx, O, it) {
-  if (it.shadow) {
-    const p = proj(it.sx, it.sy, 0);
-    const sx = O[0] + p[0], sy = O[1] + p[1];
-    ctx.fillStyle = "rgba(20,14,8,0.32)";
-    ctx.beginPath();
-    ctx.moveTo(sx, sy - 5.5); ctx.lineTo(sx + 11, sy);
-    ctx.lineTo(sx, sy + 5.5); ctx.lineTo(sx - 11, sy);
-    ctx.closePath(); ctx.fill();
-    return;
-  }
-  drawBox3(ctx, O, it);
-}
-
-function drawVxMarker(ctx, O, e, t) {
-  const p = proj(e.x, e.y, 0);
-  const sx = O[0] + p[0], sy = O[1] + p[1] - 52 + Math.sin(t * 0.006) * 2;
-  ctx.fillStyle = "#241a12";
-  ctx.fillRect(sx - 2, sy - 1, 5, 12);
-  ctx.fillRect(sx - 2, sy + 12, 5, 5);
-  ctx.fillStyle = "#ffd94a";
-  ctx.fillRect(sx - 1, sy, 3, 10);
-  ctx.fillRect(sx - 1, sy + 13, 3, 3);
-}
-
-/* ── asap cerobong ── */
-const SMOKE_ANCHORS = [
-  [4.5, 3.5, 8], [10.5, 2.5, 10], [14.5, 3.5, 8], [6.5, 10.5, 8], [18.5, 10.5, 8],
-];
-function drawVxSmoke(ctx, O, t) {
-  for (let i = 0; i < SMOKE_ANCHORS.length; i++) {
-    const [ax, ay, az] = SMOKE_ANCHORS[i];
-    for (let k = 0; k < 4; k++) {
-      const ph = (t * 0.001 + k * 0.25 + i * 0.17) % 1;
-      const p = proj(ax + Math.sin(ph * 6 + i) * 0.15, ay, az + ph * 6);
-      ctx.fillStyle = `rgba(214,212,208,${(0.5 * (1 - ph)).toFixed(3)})`;
-      ctx.beginPath();
-      ctx.arc(O[0] + p[0], O[1] + p[1], 1.5 + ph * 3, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-}
-
-/* ── cahaya (forge + obor) ── */
-function drawVxGlow(ctx, O, t) {
-  const f = Math.sin(t * 0.013) * 0.5 + 0.5;
-  const spots = [
-    [14.5, 5.05, 1, 11, 0.16 + f * 0.08],
-    [6.5, 6.5, 2, 7, 0.14],
-    [22.5, 8.5, 2, 7, 0.14],
-  ];
-  for (const [gx, gy, gz, r, a] of spots) {
-    const p = proj(gx, gy, gz);
-    ctx.fillStyle = `rgba(255,160,60,${a.toFixed(3)})`;
-    ctx.beginPath();
-    ctx.arc(O[0] + p[0], O[1] + p[1], r, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  /* bara forge berkedip */
-  const p = proj(14.5, 5.02, 1);
-  ctx.fillStyle = f > 0.5 ? "#ffd98a" : "#ff9a3c";
-  ctx.fillRect(O[0] + p[0] - 5, O[1] + p[1] - 4, 10, 7);
-}
-
-/* ═══════════ ORKESTRASI SCENE ═══════════ */
-let groundBake = null;
-
-function drawVoxelScene(ctx, O, t, state) {
-  if (!groundBake) groundBake = bakeGround();
-  ctx.drawImage(groundBake.c, O[0] - groundBake.ox, O[1] - groundBake.oy);
-
-  const items = [];
-  for (const e of state.entities) humanParts(e, items);
-  items.sort((a, b) => (a.k - b.k) || (a.o - b.o));
-  let ii = 0;
-  const VW = 512, VH = 288;
-  for (const v of VOX_LIST) {
-    while (ii < items.length && items[ii].k <= v.k) {
-      drawHumanItem(ctx, O, items[ii]);
-      ii++;
-    }
-    const sx = O[0] + v.sx, sy = O[1] + v.sy;
-    if (sx < -40 || sx > VW + 40 || sy > VH + 40 || sy < -90) continue;
-    drawVx(ctx, sx, sy, v);
-  }
-  while (ii < items.length) { drawHumanItem(ctx, O, items[ii]); ii++; }
-
-  for (const e of state.entities)
-    if (e.marker === "quest" && state.showMarkers !== false) drawVxMarker(ctx, O, e, t);
-  drawVxSmoke(ctx, O, t);
-  drawVxGlow(ctx, O, t);
-}
-
-/* ═══════════ BOOTSTRAP BROWSER ═══════════ */
-if (typeof document !== "undefined") {
-  (function bootstrap() {
-    const VW = 512, VH = 288;
-    const canvas = document.getElementById("game");
-    const ctx = canvas.getContext("2d");
-    ctx.imageSmoothingEnabled = false;
-    const stage = document.getElementById("stage");
-
-    /* PLAYER MULAI TELANJANG — equipment muncul saat di-equip (tombol 1-4) */
-    const player = {
-      x: 4.5, y: 7.6, facing: 1,
-      anim: "idle", frame: 0, at: 0, moving: false, equip: {},
-    };
-    const npcs = VOX_NPCS.map((n) => ({
-      ...n, anim: "idle", frame: 0, at: 0, facing: -1,
+  /* ── NPC berbaju (tunic warna klan) ── */
+  const npcs = VOX_NPCS.map((n) => {
+    const char = createCharacter({ ...n, equip: n.equip });
+    const shadow = makeShadow();
+    scene.add(char.group, shadow);
+    return {
+      ...n, char, shadow,
+      anim: "idle", frame: 0, at: 0, dir: [-1, 0],
       tx: n.x, ty: n.y, pause: Math.random() * 2 + 0.5,
-    }));
-    const state = { entities: [player, ...npcs], showMarkers: true };
+    };
+  });
 
-    /* ── panel equipment ── */
-    const EQ_SLOTS = ["tunic", "armor", "weapon", "shield"];
-    const eqBtns = {};
-    for (const slot of EQ_SLOTS) eqBtns[slot] = document.getElementById("eq-" + slot);
-    function toggleEq(slot) {
+  /* ── penanda quest (inting kuning di atas Reinhardt) ── */
+  const marker = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.15),
+    new THREE.MeshBasicMaterial({ color: "#ffd94a" })
+  );
+  scene.add(marker);
+  const questNpc = npcs.find((n) => n.marker === "quest") || npcs[0];
+
+  /* ── asap cerobong ── */
+  const SMOKE_ANCHORS = [
+    [4.5, 8, 3.5], [10.5, 10, 2.5], [14.5, 8, 3.5], [6.5, 8, 10.5], [18.5, 8, 10.5],
+  ]; /* three(x, y=tinggi voxel, z=y voxel) */
+  const smokes = [];
+  for (let i = 0; i < SMOKE_ANCHORS.length; i++) {
+    for (let k = 0; k < 4; k++) {
+      const m = new THREE.Mesh(
+        new THREE.BoxGeometry(0.22, 0.22, 0.22),
+        new THREE.MeshBasicMaterial({
+          color: "#d6d4d0", transparent: true, opacity: 0.5, depthWrite: false,
+        })
+      );
+      m.userData = { a: SMOKE_ANCHORS[i], k, i };
+      scene.add(m);
+      smokes.push(m);
+    }
+  }
+
+  const cam = createIsoCamera(opts.aspect || 16 / 9);
+  const camT = new THREE.Vector3(player.x, 0.4, player.y);
+  placeCam(cam, camT.x, camT.y, camT.z);
+
+  /* ── state UI ── */
+  const keys = new Set();
+  let mode = "world";
+  let dlg = null;
+  let near = null;
+  let time = 0;
+
+  function blocked(x, y) {
+    if (x < -4 || x > 30 || y < -4 || y > 20) return true;
+    for (const [a, b, c, d] of VOX_SOLIDS)
+      if (x > a && x < c && y > b && y < d) return true;
+    return false;
+  }
+  function nearestNpc() {
+    let best = null, bd = 1.1;
+    for (const n of npcs) {
+      const d = Math.hypot(n.x - player.x, n.y - player.y);
+      if (d < bd) { bd = d; best = n; }
+    }
+    return best;
+  }
+
+  const game = {
+    scene, cam, player, npcs, keys, voxCount,
+    get mode() { return mode; },
+    get dlg() { return dlg; },
+    get near() { return near; },
+    blocked, nearestNpc,
+
+    toggleEq(slot) {
       if (slot === "tunic") player.equip.tunic = player.equip.tunic ? null : H.ROYAL;
       else player.equip[slot] = !player.equip[slot];
-      const on = slot === "tunic" ? !!player.equip.tunic : !!player.equip[slot];
-      const b = eqBtns[slot];
-      if (b) { if (on) b.classList.add("on"); else b.classList.remove("on"); }
-    }
-    for (const slot of EQ_SLOTS) {
-      const b = eqBtns[slot];
-      if (b) b.addEventListener("click", () => toggleEq(slot));
-    }
-
-    const keys = new Set();
-    let cam = null;
-    let mode = "world";
-    let dlg = null;
-
-    function blocked(x, y) {
-      if (x < -4 || x > 30 || y < -4 || y > 20) return true;
-      for (const [a, b, c, d] of VOX_SOLIDS)
-        if (x > a && x < c && y > b && y < d) return true;
-      return false;
-    }
-
-    const el = (id) => document.getElementById(id);
-    function openDlg(name, role, lines) {
-      dlg = { name, role, lines, i: 0 };
+      player.char.setEquip(player.equip);
+      return slot === "tunic" ? !!player.equip.tunic : !!player.equip[slot];
+    },
+    talk() {
+      if (mode !== "world") return false;
+      const n = nearestNpc();
+      if (!n) return false;
+      dlg = { name: n.name, role: n.role, lines: n.lines, i: 0 };
       mode = "dialogue";
-      el("dlg").classList.remove("hidden");
-      showLine();
-    }
-    function showLine() {
-      el("dlgName").innerHTML = `${dlg.name}<span class="role">${dlg.role || ""}</span>`;
-      el("dlgText").textContent = dlg.lines[dlg.i];
-    }
-    function advDlg() {
+      return true;
+    },
+    advanceDlg() {
+      if (!dlg) return false;
       dlg.i++;
-      if (dlg.i < dlg.lines.length) { showLine(); return; }
-      el("dlg").classList.add("hidden");
+      if (dlg.i < dlg.lines.length) return true;
       dlg = null; mode = "world";
-    }
+      return false;
+    },
 
-    function nearestNpc() {
-      let best = null, bd = 1.1;
-      for (const n of npcs) {
-        const d = Math.hypot(n.x - player.x, n.y - player.y);
-        if (d < bd) { bd = d; best = n; }
-      }
-      return best;
-    }
-
-    window.addEventListener("keydown", (e) => {
-      const k = e.key.toLowerCase();
-      if ([" ", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(k)) e.preventDefault();
-      if (mode === "dialogue") {
-        if (k === "e" || k === " " || k === "enter") advDlg();
-        return;
-      }
-      keys.add(k);
-      if (mode === "world") {
-        if (k === "1") toggleEq("tunic");
-        else if (k === "2") toggleEq("armor");
-        else if (k === "3") toggleEq("weapon");
-        else if (k === "4") toggleEq("shield");
-      }
-      if (k === "e") {
-        const n = nearestNpc();
-        if (n) openDlg(n.name, n.role, n.lines);
-      }
-    });
-    window.addEventListener("keyup", (e) => keys.delete(e.key.toLowerCase()));
-    window.addEventListener("blur", () => keys.clear());
-
-    const ANIM_FPS = { idle: 6, walk: 10, run: 14 };
-    let last = performance.now();
-
-    function stepAnim(e, dt) {
-      const fps = ANIM_FPS[e.anim] || 6;
-      e.at += dt;
-      if (e.at >= 1 / fps) {
-        e.at -= 1 / fps;
-        e.frame = ((e.frame || 0) + 1) % (e.anim === "idle" ? 4 : 6);
-      }
-    }
-
-    function update(dt) {
+    update(dt) {
+      time += dt;
       let mx = 0, my = 0;
       if (keys.has("w") || keys.has("arrowup")) my -= 1;
       if (keys.has("s") || keys.has("arrowdown")) my += 1;
@@ -725,8 +685,7 @@ if (typeof document !== "undefined") {
         const ny = player.y + (my / len) * sp;
         if (!blocked(nx, player.y)) player.x = nx;
         if (!blocked(player.x, ny)) player.y = ny;
-        if (mx !== 0) player.facing = mx > 0 ? 1 : -1;
-        else player.facing = my > 0 ? -1 : 1;
+        player.dir = mx !== 0 ? [Math.sign(mx), 0] : [0, Math.sign(my)];
         player.anim = run ? "run" : "walk";
       } else {
         player.anim = "idle";
@@ -740,10 +699,10 @@ if (typeof document !== "undefined") {
           const sp = 1.4 * dt;
           if (Math.abs(dx) > 0.04) {
             n.x += Math.sign(dx) * Math.min(sp, Math.abs(dx));
-            n.facing = dx > 0 ? 1 : -1;
+            n.dir = [Math.sign(dx), 0];
           } else if (Math.abs(dy) > 0.04) {
             n.y += Math.sign(dy) * Math.min(sp, Math.abs(dy));
-            n.facing = dy > 0 ? -1 : 1;
+            n.dir = [0, Math.sign(dy)];
           }
           n.anim = "walk";
         } else {
@@ -759,39 +718,159 @@ if (typeof document !== "undefined") {
       }
       stepAnim(player, dt);
 
-      const p = proj(player.x, player.y, 0);
-      const target = [VW / 2 - p[0], 150 - p[1]];
-      if (!cam) cam = target;
-      cam[0] += (target[0] - cam[0]) * Math.min(1, dt * 7);
-      cam[1] += (target[1] - cam[1]) * Math.min(1, dt * 7);
+      /* ── terapkan pose & posisi ke mesh ── */
+      const pp = poseOf(player);
+      player.char.setPosition(player.x, player.y);
+      player.char.setFacing(player.dir[0], player.dir[1]);
+      player.char.applyPose(pp.swing, pp.bob);
+      playerShadow.position.x = player.x;
+      playerShadow.position.z = player.y;
+      for (const n of npcs) {
+        const np = poseOf(n);
+        n.char.setPosition(n.x, n.y);
+        n.char.setFacing(n.dir[0], n.dir[1]);
+        n.char.applyPose(np.swing, np.bob);
+        n.shadow.position.x = n.x;
+        n.shadow.position.z = n.y;
+      }
 
-      const near = mode === "world" ? nearestNpc() : null;
-      const lab = el("label");
-      if (near) {
-        lab.innerHTML = `${near.name}<span class="sub">${near.role}</span>`;
-        lab.classList.remove("hidden");
-        const pp = proj(near.x, near.y, 0);
-        const rect = stage.getBoundingClientRect();
-        lab.style.left = ((cam[0] + pp[0]) / VW * rect.width) + "px";
-        lab.style.top = ((cam[1] + pp[1] - 42) / VH * rect.height) + "px";
-      } else lab.classList.add("hidden");
+      /* ── penanda quest ── */
+      marker.position.set(questNpc.x, 3.05 + Math.sin(time * 2.4) * 0.09, questNpc.y);
+      marker.rotation.y += dt * 2;
 
-      const pr = el("prompt");
-      if (near) {
-        pr.innerHTML = `<kbd>E</kbd>Bicara — ${near.name}`;
-        pr.classList.remove("hidden");
-      } else pr.classList.add("hidden");
+      /* ── asap ── */
+      for (const m of smokes) {
+        const { a, k, i } = m.userData;
+        const ph = (time * 0.35 + k * 0.25 + i * 0.17) % 1;
+        m.position.set(
+          a[0] + Math.sin(ph * 6 + i) * 0.15,
+          a[1] + ph * 6,
+          a[2]
+        );
+        const s = 1 + ph * 2.2;
+        m.scale.set(s, s, s);
+        m.material.opacity = 0.5 * (1 - ph);
+      }
+
+      /* ── bara forge berkedip ── */
+      forge.intensity = 12 + Math.sin(time * 13) * 5;
+
+      /* ── kamera ikut player (lerp) ── */
+      camT.x += (player.x - camT.x) * Math.min(1, dt * 7);
+      camT.z += (player.y - camT.z) * Math.min(1, dt * 7);
+      placeCam(cam, camT.x, 0.4, camT.z);
+
+      near = mode === "world" ? nearestNpc() : null;
+    },
+  };
+  return game;
+}
+
+/* ═══════════ BOOTSTRAP BROWSER ═══════════ */
+if (typeof document !== "undefined") {
+  (function bootstrap() {
+    const canvas = document.getElementById("game");
+    const stage = document.getElementById("stage");
+    const el = (id) => document.getElementById(id);
+
+    let renderer;
+    try {
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+    } catch (err) {
+      stage.insertAdjacentHTML("beforeend",
+        '<div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#141c12;color:#ffd98a;font-size:13px;text-align:center;padding:20px">WebGL tidak tersedia di browser ini.</div>');
+      return;
     }
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+
+    const game = createGame();
+    const { scene, cam, player, npcs } = game;
+
+    function resize() {
+      const w = stage.clientWidth || 512, h = stage.clientHeight || 288;
+      renderer.setSize(w, h, false);
+      setCamAspect(cam, w / h);
+      placeCam(cam, player.x, 0.4, player.y);
+    }
+    resize();
+    window.addEventListener("resize", resize);
+
+    /* ── panel equipment ── */
+    const EQ_SLOTS = ["tunic", "armor", "weapon", "shield"];
+    function syncEq() {
+      for (const slot of EQ_SLOTS) {
+        const b = el("eq-" + slot);
+        if (!b) continue;
+        const on = slot === "tunic" ? !!player.equip.tunic : !!player.equip[slot];
+        if (on) b.classList.add("on"); else b.classList.remove("on");
+      }
+    }
+    for (const slot of EQ_SLOTS) {
+      const b = el("eq-" + slot);
+      if (b) b.addEventListener("click", () => { game.toggleEq(slot); syncEq(); });
+    }
+
+    /* ── dialog ── */
+    function syncDlg() {
+      const d = game.dlg;
+      if (d) {
+        el("dlgName").innerHTML = `${d.name}<span class="role">${d.role || ""}</span>`;
+        el("dlgText").textContent = d.lines[d.i];
+        el("dlg").classList.remove("hidden");
+      } else {
+        el("dlg").classList.add("hidden");
+      }
+    }
+
+    /* ── keyboard ── */
+    window.addEventListener("keydown", (e) => {
+      const k = e.key.toLowerCase();
+      if ([" ", "arrowup", "arrowdown", "arrowleft", "arrowright"].includes(k)) e.preventDefault();
+      if (game.mode === "dialogue") {
+        if (k === "e" || k === " " || k === "enter") { game.advanceDlg(); syncDlg(); }
+        return;
+      }
+      game.keys.add(k);
+      if (k === "1" || k === "2" || k === "3" || k === "4") {
+        game.toggleEq({ 1: "tunic", 2: "armor", 3: "weapon", 4: "shield" }[k]);
+        syncEq();
+      }
+      if (k === "e") { game.talk(); syncDlg(); }
+    });
+    window.addEventListener("keyup", (e) => game.keys.delete(e.key.toLowerCase()));
+    window.addEventListener("blur", () => game.keys.clear());
+
+    /* ── loop ── */
+    const label = el("label"), prompt = el("prompt");
+    const v3 = new THREE.Vector3();
+    let last = performance.now();
 
     function frame(now) {
       const dt = Math.min((now - last) / 1000, 0.05);
       last = now;
-      update(dt);
-      ctx.fillStyle = "#141c12";
-      ctx.fillRect(0, 0, VW, VH);
-      drawVoxelScene(ctx, cam, now, state);
+      game.update(dt);
+      renderer.render(scene, cam);
+
+      /* label nama NPC (proyeksi kamera → piksel stage) */
+      const near = game.near;
+      if (near) {
+        const rect = stage.getBoundingClientRect();
+        v3.set(near.x, 3.0, near.y).project(cam);
+        label.innerHTML = `${near.name}<span class="sub">${near.role}</span>`;
+        label.classList.remove("hidden");
+        label.style.left = ((v3.x * 0.5 + 0.5) * rect.width) + "px";
+        label.style.top = ((-v3.y * 0.5 + 0.5) * rect.height - 6) + "px";
+        prompt.innerHTML = `<kbd>E</kbd>Bicara — ${near.name}`;
+        prompt.classList.remove("hidden");
+      } else {
+        label.classList.add("hidden");
+        prompt.classList.add("hidden");
+      }
       requestAnimationFrame(frame);
     }
     requestAnimationFrame(frame);
   })();
 }
+
+export { THREE, VX, VOX_NPCS, VOX_SOLIDS, H, shellCells, groundColor,
+  createCharacter, createGame, createIsoCamera, placeCam, setCamAspect };
